@@ -349,7 +349,8 @@ class MainWindow(QMainWindow):
         for s in self._lib.series(vendor):
             self.series_combo.addItem(s)
         self.series_combo.blockSignals(False)
-        _prefer(self.series_combo, ("STM32F103", "STM32F407", "HC32F460", "HC32F4A0", "CH32F203"))
+        _prefer(self.series_combo, ("STM32F103", "STM32F407", "HC32F460", "HC32F4A0",
+                                    "AT32F425", "CH32F203"))
         self._reload_parts()
 
     def _reload_parts(self) -> None:
@@ -361,7 +362,7 @@ class MainWindow(QMainWindow):
             self.part_combo.addItem(c.part, c.part)
         self.part_combo.blockSignals(False)
         _prefer(self.part_combo, ("STM32F103C8", "STM32F407ZG", "HC32F460PETB",
-                                  "HC32F4A0SGTB", "CH32F203C8"))
+                                  "HC32F4A0SGTB", "AT32F425C8T7", "CH32F203C8"))
         self._on_part_changed()
 
     def _on_part_changed(self) -> None:

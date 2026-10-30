@@ -46,6 +46,7 @@ exe = EXE(
     a.datas,
     [],
     name="DAPLinkFlasher",
+    icon=os.path.join(ROOT, "build", "app.ico"),
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

@@ -22,8 +22,10 @@ class Chip:
 
     @property
     def target_name(self) -> str:
-        """pyOCD 的 target 名，pack_target 里按型号小写注册。"""
-        return self.part.lower()
+        """pyOCD 的 target 名：型号小写，非字母数字（如 AT32 的 '-'）换成下划线。"""
+        from pyocd.target import normalise_target_type_name
+
+        return normalise_target_type_name(self.part)
 
     @property
     def flash_end(self) -> int:
@@ -56,8 +58,8 @@ class ChipLibrary:
 
     # ---- 查询 ----
     def vendors(self) -> List[str]:
-        """固定展示顺序：ST → 小华 → 沁恒。"""
-        order = ["ST 意法半导体", "HDSC 小华半导体", "WCH 沁恒"]
+        """固定展示顺序：ST → 小华 → 雅特力 → 沁恒。"""
+        order = ["ST 意法半导体", "HDSC 小华半导体", "AT 雅特力", "WCH 沁恒"]
         present = _ordered_unique([c.vendor for c in self.chips])
         head = [v for v in order if v in present]
         return head + [v for v in present if v not in head]

@@ -1,11 +1,11 @@
 # DAPLink 下载工具
 
-基于 CMSIS-DAP 探针（DAPLink / XV-Link 等）给 **STM32 / HC32 / CH32** 单片机下载程序的 Windows 图形工具。
+基于 CMSIS-DAP 探针（DAPLink / XV-Link 等）给 **STM32 / HC32 / CH32 / AT32** 单片机下载程序的 Windows 图形工具。
 烧录算法直接取自各厂家 CMSIS-Pack 里的 `.FLM`，由工具加载进目标机 RAM 执行，因此不依赖 Keil、ST-Link 驱动或 OpenOCD。
 
 ## 支持的芯片
 
-型号库由本机已装的器件包生成，当前共 **275 个型号**：
+型号库由本机已装的器件包生成，当前共 **291 个型号**：
 
 | 厂商 | 系列 | 型号示例 | Flash 起始 |
 |---|---|---|---|
@@ -13,10 +13,15 @@
 | ST 意法半导体 | STM32F4xx | STM32F401CC / F405RG / F407VG / ZG … | 0x08000000 |
 | HDSC 小华半导体 | HC32F460 | HC32F460JETA / KETA / PETB（256K/512K） | 0x00000000 |
 | HDSC 小华半导体 | HC32F4A0 | HC32F4A0SGTB（1M）/ SITB（2M）… | 0x00000000 |
+| AT 雅特力 | AT32F425 | AT32F425C8T7 / K8U7-4 / R6T7 …（32K/64K） | 0x08000000 |
 | WCH 沁恒 | CH32F203/205/207/208 | CH32F203C8 / CB / RC … | 0x08000000 |
 
 > CH32V 系列（V003/V307 等）是 RISC-V 内核，调试口是沁恒自家的单线 SDI，
 > **标准 CMSIS-DAP 无法访问**，不在本工具支持范围内。
+>
+> AT32 目前只收录了本机已装的 AT32F425 系列。要用 AT32F403A/407/435/437 等，
+> 先在 Keil Pack Installer 里装上对应 DFP（如 `ArteryTek.AT32F403A_407_DFP`），
+> 再到 `tools/gen_chips.py` 的 `PACKS` 加一行并重新生成，见「加新芯片」。
 
 ## 使用
 
@@ -42,8 +47,11 @@ python -m venv .venv
 ## 打包
 
 ```bat
+.venv\Scripts\python tools\make_ico.py
 .venv\Scripts\pyinstaller.exe --noconfirm --clean build\DAPLinkFlasher.spec
 ```
+
+`make_ico.py` 从界面同一套绘图代码生成 `build/app.ico`，只有改图标时才需要重跑。
 
 产物 `dist\DAPLinkFlasher.exe`（单文件，器件包已内嵌，目标机不需装 Python 或 Keil）。
 
@@ -68,11 +76,12 @@ app/
   targets/          器件包（pdsc + FLM）与 chips.json
 tools/
   gen_chips.py      从 Keil 器件包生成型号库
+  make_ico.py       生成 exe 图标 build/app.ico
   selftest.py       离线自检：型号注册 + 算法解析
   smoke_test.py     无界面冒烟测试
   cancel_test.py    中止逻辑（离线）
   hw_test.py        真机：备份 / 烧录 / 恢复
-build/              PyInstaller 配置
+build/              PyInstaller 配置与图标
 ```
 
 ## 实现要点

@@ -67,28 +67,67 @@ def ensure_chevron_icon() -> str:
     return path
 
 
-def app_icon():
-    """窗口/任务栏图标：蓝底圆角 + 向下箭头。"""
-    from PySide6.QtCore import QPointF, QRectF, Qt
-    from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap
+def _icon_pixmap(size: int):
+    """按 128 的画布设计芯片图标，再整体缩放到目标尺寸。
 
-    pm = QPixmap(64, 64)
+    16/24 这类小尺寸下引脚会糊成一团，所以只保留芯片方块和箭头。
+    """
+    from PySide6.QtCore import QPointF, QRectF, Qt
+    from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPen, QPixmap
+
+    pm = QPixmap(size, size)
     pm.fill(Qt.transparent)
     p = QPainter(pm)
     p.setRenderHint(QPainter.Antialiasing)
+    p.scale(size / 128.0, size / 128.0)
+    tiny = size <= 32
+
+    # 底：斜向渐变圆角方块
+    grad = QLinearGradient(0, 0, 128, 128)
+    grad.setColorAt(0.0, QColor("#3B82F6"))
+    grad.setColorAt(1.0, QColor("#1D4ED8"))
     p.setPen(Qt.NoPen)
-    p.setBrush(QColor(ACCENT))
-    p.drawRoundedRect(QRectF(2, 2, 60, 60), 14, 14)
-    pen = QPen(QColor("#FFFFFF"))
-    pen.setWidth(6)
+    p.setBrush(grad)
+    p.drawRoundedRect(QRectF(4, 4, 120, 120), 30 if not tiny else 22, 30 if not tiny else 22)
+
+    # 芯片引脚：四边各两根，先画，让根部压在芯片下面
+    if not tiny:
+        pen = QPen(QColor("#FFFFFF"))
+        pen.setWidth(7)
+        pen.setCapStyle(Qt.RoundCap)
+        p.setPen(pen)
+        for off in (48, 80):
+            p.drawLine(QPointF(off, 10), QPointF(off, 34))
+            p.drawLine(QPointF(off, 94), QPointF(off, 118))
+            p.drawLine(QPointF(10, off), QPointF(34, off))
+            p.drawLine(QPointF(94, off), QPointF(118, off))
+
+    # 芯片本体
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor("#FFFFFF"))
+    box = QRectF(28, 28, 72, 72) if tiny else QRectF(30, 30, 68, 68)
+    p.drawRoundedRect(box, 14 if tiny else 12, 14 if tiny else 12)
+
+    # 芯片内的向下箭头，用底色挖空
+    pen = QPen(QColor("#1D4ED8"))
+    pen.setWidth(13 if tiny else 10)
     pen.setCapStyle(Qt.RoundCap)
     pen.setJoinStyle(Qt.RoundJoin)
     p.setPen(pen)
-    p.drawLine(QPointF(32, 14), QPointF(32, 40))
-    p.drawPolyline([QPointF(22, 31), QPointF(32, 41), QPointF(42, 31)])
-    p.drawLine(QPointF(19, 50), QPointF(45, 50))
+    p.drawLine(QPointF(64, 46), QPointF(64, 70))
+    p.drawPolyline([QPointF(49, 60), QPointF(64, 75), QPointF(79, 60)])
     p.end()
-    return QIcon(pm)
+    return pm
+
+
+def app_icon():
+    """窗口/任务栏图标：蓝底圆角 + 白色芯片轮廓 + 芯片内的向下写入箭头。"""
+    from PySide6.QtGui import QIcon
+
+    icon = QIcon()
+    for s in (16, 24, 32, 48, 64, 128, 256):
+        icon.addPixmap(_icon_pixmap(s))
+    return icon
 
 
 def build_qss() -> str:

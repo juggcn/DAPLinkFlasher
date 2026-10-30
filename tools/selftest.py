@@ -13,7 +13,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from pyocd.target.pack import pack_target
-from pyocd.target import TARGET
+from pyocd.target import TARGET, normalise_target_type_name
 from pyocd.target.pack.flash_algo import PackFlashAlgo
 
 ROOT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "app", "targets")
@@ -27,7 +27,7 @@ def main():
 
     missing = []
     for c in chips:
-        if c["part"].lower() not in TARGET:
+        if normalise_target_type_name(c["part"]) not in TARGET:
             missing.append(c["part"])
     print("型号总数 %d，未注册 %d" % (len(chips), len(missing)))
     if missing:

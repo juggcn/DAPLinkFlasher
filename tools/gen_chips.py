@@ -24,6 +24,7 @@ PACKS = {
     "HC32F460": ("HDSC", "HC32F460", "HDSC 小华半导体", None),
     "HC32F4A0": ("HDSC", "HC32F4A0", "HDSC 小华半导体", None),
     "CH32F2": ("Keil", "WCH32F2xx_DFP", "WCH 沁恒", None),
+    "AT32F425": ("ArteryTek", "AT32F425_DFP", "AT 雅特力", None),
 }
 
 
@@ -96,6 +97,20 @@ def patch_pdsc_ram(pdsc_path):
         print("  去掉 %d 处算法 RAM 限制" % n)
 
 
+def patch_pdsc_dname(pdsc_path):
+    """雅特力的 pdsc 把型号写成 "-AT32F425C8T7"（带前导减号），
+    pyOCD 会原样当 target 名，界面和日志里很难看，统一去掉。
+    必须同时改 pdsc 和 chips.json，否则 target_override 找不到目标。"""
+    os.chmod(pdsc_path, 0o666)
+    with open(pdsc_path, "r", encoding="utf-8") as f:
+        text = f.read()
+    new, n = re.subn(r'Dname="-\s*', 'Dname="', text)
+    if n:
+        with open(pdsc_path, "w", encoding="utf-8") as f:
+            f.write(new)
+        print("  去掉 %d 处型号名前的减号" % n)
+
+
 def pick_flash(mems):
     """主 Flash 区：IROM 且可执行，取起始地址最小的一个。"""
     cands = [m for m in mems if m["id"] and m["id"].upper().startswith("IROM")]
@@ -152,8 +167,8 @@ def main():
         for series, dev, inherited_mems, inherited_algos in entries:
             if only_series and series not in only_series:
                 continue
-            part = dev.get("Dname", "")
-            if not part:
+            part = (dev.get("Dname") or "").lstrip("-").strip()
+            if not part or "[" in part:
                 continue
             mems = inherited_mems + mem_list(dev)
             algos = inherited_algos + algo_list(vdir, dev, copy_list)
@@ -185,6 +200,8 @@ def main():
         # 去掉 <algorithm> 上的 RAMstart/RAMsize：HC32 给算法只留 16 KB，
         # pyOCD 还要在这块里放两个页缓冲，栈只剩 12.8 KB，1 MB 写入会超时。
         patch_pdsc_ram(os.path.join(dst, os.path.basename(pdsc)))
+        if vendor == "ArteryTek":
+            patch_pdsc_dname(os.path.join(dst, os.path.basename(pdsc)))
         for rel in sorted(copy_list):
             src = os.path.join(vdir, rel.replace("/", os.sep))
             target = os.path.join(dst, rel.replace("/", os.sep))

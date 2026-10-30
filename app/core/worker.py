@@ -59,7 +59,7 @@ def _expected_core(chip: Chip) -> str:
     if s.startswith("STM32F1") or s.startswith("STM32F0") or s.startswith("CH32F"):
         return "Cortex-M3"
     if s.startswith("STM32F4") or s.startswith("STM32H7") or s.startswith("HC32F46") \
-            or s.startswith("HC32F4A"):
+            or s.startswith("HC32F4A") or s.startswith("AT32"):
         return "Cortex-M4"
     if s.startswith("HC32F005") or s.startswith("HC32L") or s.startswith("STM32G0"):
         return "Cortex-M0+"
