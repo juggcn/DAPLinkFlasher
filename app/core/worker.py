@@ -27,8 +27,10 @@ class _Cancelled(Exception):
 class _LogBridge(logging.Handler):
     """把 pyOCD 自己的日志转到界面上，现场排查不用再开控制台。"""
 
-    # 精简包不带 SVD，pyOCD 会报缺文件；对烧录没有影响，不用打扰用户
-    _IGNORE = ("SVD file error", "pack' does not contain")
+    # 精简包不带 SVD，pyOCD 会报缺文件；对烧录没有影响，不用打扰用户。
+    # "Board ID xxx is not recognized" 是 mbed 板卡识别失败，跟烧录无关，纯噪音。
+    _IGNORE = ("SVD file error", "pack' does not contain",
+               "Board ID", "is not recognized")
 
     def __init__(self, emit):
         super().__init__(logging.WARNING)
@@ -135,7 +137,12 @@ class Programmer(QObject):
             self._check_core(target, chip)
             for r in target.memory_map:
                 if r.is_flash:
-                    self.log.emit("info", "  Flash: 0x%08X  长度 %d KB" % (r.start, r.length // 1024))
+                    self.log.emit("info", "  Flash: 0x%08X  %s  %s"
+                                  % (r.start, _size_text(r.length), r.name))
+            for r in target.memory_map:
+                if r.is_ram and r.is_default:
+                    self.log.emit("info", "  RAM:   0x%08X  %s  %s"
+                                  % (r.start, _size_text(r.length), r.name))
             self.connected.emit(True, target.part_number.upper())
             self.state.emit("已连接")
         except Exception as e:
@@ -369,3 +376,12 @@ def _brief(e: Exception) -> str:
     if not text:
         text = e.__class__.__name__
     return text.splitlines()[0]
+
+
+def _size_text(n: int) -> str:
+    """容量显示：小于 1 KB 的按字节，避免 OTP 区显示成 0 KB。"""
+    if n >= 1024 * 1024 and n % (1024 * 1024) == 0:
+        return "%d MB" % (n // (1024 * 1024))
+    if n >= 1024:
+        return "%d KB" % (n // 1024) if n % 1024 == 0 else "%.1f KB" % (n / 1024.0)
+    return "%d B" % n
