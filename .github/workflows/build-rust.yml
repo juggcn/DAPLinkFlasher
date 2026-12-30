@@ -8,6 +8,9 @@ on:
       - '.github/workflows/build-rust.yml'
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     strategy:
@@ -57,3 +60,44 @@ jobs:
         with:
           name: ${{ matrix.artifact }}
           path: ${{ matrix.artifact }}
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Publish to GitHub Release (rust-latest)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          ls -lh release-assets
+          SHORT_SHA="${GITHUB_SHA::7}"
+          NOTES=$(cat <<EOF
+          自动构建自 \`${GITHUB_REF_NAME}\`（\`${SHORT_SHA}\`）。
+
+          - **Windows 用户**：直接点击下方 \`ProbeFlasher-windows-x64.exe\` 下载后双击运行（无需解压、无需安装 Python 或 Keil）。
+          - **Linux 用户**：下载 \`ProbeFlasher-linux-x64\`，赋予执行权限 \`chmod +x\` 后运行。
+          EOF
+          )
+          if gh release view rust-latest >/dev/null 2>&1; then
+            gh release upload rust-latest \
+              release-assets/ProbeFlasher-windows-x64.exe \
+              release-assets/ProbeFlasher-linux-x64 \
+              --clobber
+            gh release edit rust-latest \
+              --title "ProbeFlasher (Rust + probe-rs) 最新版" \
+              --notes "$NOTES"
+          else
+            gh release create rust-latest \
+              release-assets/ProbeFlasher-windows-x64.exe \
+              release-assets/ProbeFlasher-linux-x64 \
+              --target "$GITHUB_SHA" \
+              --title "ProbeFlasher (Rust + probe-rs) 最新版" \
+              --notes "$NOTES"
+          fi
