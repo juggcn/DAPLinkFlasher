@@ -51,6 +51,20 @@ class Firmware:
 SUPPORTED = (".hex", ".bin", ".elf", ".axf")
 
 
+def parse_address(text: str) -> int:
+    """严格解析界面输入的起始地址，非法格式直接报错，避免静默回退误刷 Bootloader。"""
+    raw = (text or "").strip().replace("_", "")
+    if not raw:
+        raise FirmwareError("BIN 起始地址不能为空")
+    try:
+        val = int(raw, 0)
+    except ValueError:
+        raise FirmwareError("BIN 起始地址格式无效：%s（示例：0x08000000）" % text)
+    if val < 0 or val > 0xFFFFFFFF:
+        raise FirmwareError("BIN 起始地址超出 32 位范围：%s" % text)
+    return val
+
+
 def load(path: str, base_addr: int) -> Firmware:
     if not os.path.isfile(path):
         raise FirmwareError("文件不存在: %s" % path)
@@ -72,8 +86,11 @@ def load(path: str, base_addr: int) -> Firmware:
 
 
 def _load_hex(path: str) -> List[Segment]:
+    import io
+
     try:
-        ih = IntelHex(path)
+        with open(path, "r", encoding="utf-8-sig") as f:
+            ih = IntelHex(io.StringIO(f.read()))
     except Exception as e:
         raise FirmwareError("HEX 解析失败: %s" % e)
     segs = []
@@ -85,6 +102,8 @@ def _load_hex(path: str) -> List[Segment]:
 
 
 def _load_bin(path: str, base_addr: int) -> List[Segment]:
+    if base_addr < 0:
+        raise FirmwareError("BIN 起始地址不能为负数")
     with open(path, "rb") as f:
         data = f.read()
     if not data:

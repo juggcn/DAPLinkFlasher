@@ -30,26 +30,27 @@ def main() -> int:
     lib.register_packs()
     win = MainWindow(lib)
     win.show()
+    try:
+        pump(400)
+        if win.probe_combo.count() == 0:
+            print("没有探针，跳过")
+            return 0
 
-    if win.probe_combo.count() == 0:
-        print("没有探针，跳过")
+        print("默认型号:", win.part_combo.currentText(), "|", win.lbl_capacity.text())
+        print("连接前 busy=", win._busy, " btn_flash=", win.btn_flash.isEnabled())
+
+        win._toggle_connect()
+        pump(6000)
+        print("连接后 busy=", win._busy, " 状态=", win.lbl_probe_state.text())
+        log = win.log_view.toPlainText()
+        print("--- 日志 ---")
+        print(log.strip()[-600:])
+        assert not win._busy, "连接失败后界面仍处于忙碌状态"
+        assert ("连接失败" in log) or ("已连接" in log), "没有输出连接结果"
+        print("UI FLOW OK")
         return 0
-
-    print("默认型号:", win.part_combo.currentText(), "|", win.lbl_capacity.text())
-    print("连接前 busy=", win._busy, " btn_flash=", win.btn_flash.isEnabled())
-
-    win._toggle_connect()
-    pump(6000)
-    print("连接后 busy=", win._busy, " 状态=", win.lbl_probe_state.text())
-    log = win.log_view.toPlainText()
-    print("--- 日志 ---")
-    print(log.strip()[-600:])
-    assert not win._busy, "连接失败后界面仍处于忙碌状态"
-    assert ("连接失败" in log) or ("已连接" in log), "没有输出连接结果"
-
-    win.close()
-    print("UI FLOW OK")
-    return 0
+    finally:
+        win.close()
 
 
 if __name__ == "__main__":

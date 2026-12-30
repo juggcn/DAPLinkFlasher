@@ -90,11 +90,22 @@ def patch_pdsc_ram(pdsc_path):
     os.chmod(pdsc_path, 0o666)
     with open(pdsc_path, "r", encoding="utf-8") as f:
         text = f.read()
-    new, n = re.subn(r'\s*RAMstart="[^"]*"\s*RAMsize="[^"]*"', "", text)
-    if n:
+
+    count = 0
+
+    def _strip_algo_ram(m):
+        nonlocal count
+        tag = m.group(0)
+        cleaned, n = re.subn(r'\s+(?:RAMstart|RAMsize)="[^"]*"', "", tag)
+        if n:
+            count += 1
+        return cleaned
+
+    new = re.sub(r"<algorithm\b[^>]*>", _strip_algo_ram, text)
+    if count:
         with open(pdsc_path, "w", encoding="utf-8") as f:
             f.write(new)
-        print("  去掉 %d 处算法 RAM 限制" % n)
+        print("  去掉 %d 处算法 RAM 限制" % count)
 
 
 def patch_pdsc_dname(pdsc_path):

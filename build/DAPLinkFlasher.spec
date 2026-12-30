@@ -15,14 +15,26 @@ binaries = []
 hiddenimports = collect_submodules("pyocd")
 
 # pyOCD 运行时按需 import 的包，静态分析抓不到，全部收进来
-for pkg in ("pyocd", "hidapi", "libusb_package", "cmsis_pack_manager", "intelhex", "elftools", "usb"):
+# 注意：pip 包名为 hidapi，实际 Python 模块名为 hid；Windows 下还会用到 pywinusb / libusb / libusb_package
+for pkg in (
+    "pyocd",
+    "hid",
+    "hidapi",
+    "pywinusb",
+    "libusb",
+    "libusb_package",
+    "cmsis_pack_manager",
+    "intelhex",
+    "elftools",
+    "usb",
+):
     try:
         d, b, h = collect_all(pkg)
         datas += d
         binaries += b
         hiddenimports += h
-    except Exception as e:  # 某个包缺了不影响其它
-        print("collect_all %s 失败: %s" % (pkg, e))
+    except Exception as e:  # 某个平台专属包缺了不影响其它
+        print("collect_all %s 跳过: %s" % (pkg, e))
 
 a = Analysis(
     [os.path.join(ROOT, "run.py")],
