@@ -10,6 +10,7 @@ build/work/
 build/DAPLinkFlasher/
 build/*.png
 dist/
+rust-flasher/target/
 
 # 实机测试用的芯片固件备份（含板卡原始固件，不外传）
 backup/
