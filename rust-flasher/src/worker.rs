@@ -8,6 +8,9 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
+use probe_rs::architecture::arm::FullyQualifiedApAddress;
+use probe_rs::architecture::arm::dp::DpAddress;
+use probe_rs::architecture::arm::sequences::DefaultArmSequence;
 use probe_rs::config::{Registry, TargetSelector};
 use probe_rs::flashing::{
     BinLoader, BinOptions, DownloadOptions, ElfLoader, ElfOptions, FlashProgress, HexLoader,
@@ -237,6 +240,8 @@ impl WorkerState {
         let lister = Lister::new();
         let perms = Permissions::default();
 
+        // 1. 先尝试 probe-rs 原生自动识别（Nordic / NXP / RP2040 / Holtek / WCH 等）
+        let mut last_auto_err = String::new();
         for (under_reset, speed) in [(false, speed_khz.min(1000)), (true, 200)] {
             let Ok(mut probe) = lister.open(probe_sel.clone()) else {
                 self.log(LogLevel::Error, "打开探针失败，请先刷新探针列表");
@@ -249,17 +254,114 @@ impl WorkerState {
             } else {
                 probe.attach_with_registry(TargetSelector::Auto, perms.clone(), &self.registry)
             };
-            if let Ok(session) = res {
-                let name = session.target().name.clone();
-                self.log(LogLevel::Ok, format!("自动识别到目标芯片：{}", name));
-                self.emit(WorkerEvent::DetectedChip(name));
-                return;
+            match res {
+                Ok(session) => {
+                    let name = session.target().name.clone();
+                    self.log(LogLevel::Ok, format!("自动识别到目标芯片：{}", name));
+                    self.emit(WorkerEvent::DetectedChip(name));
+                    return;
+                }
+                Err(e) => {
+                    last_auto_err = e.to_string();
+                }
             }
         }
+
+        // 2. 回退：直读 ARM Cortex-M CPUID + STM32 DBGMCU_IDCODE + Flash 容量寄存器
+        //    （probe-rs 上游默认未实现 STM32 自动探测，这里补齐主流 STM32 全系列识别）
+        match self.detect_stm32_via_arm_mem(probe_sel, protocol, speed_khz.min(1000)) {
+            Ok(Some((chip_name, detail))) => {
+                self.log(LogLevel::Ok, format!("自动识别到目标芯片：{}（{}）", chip_name, detail));
+                self.emit(WorkerEvent::DetectedChip(chip_name));
+                return;
+            }
+            Ok(None) => {}
+            Err(e) => {
+                self.log(LogLevel::Warn, format!("  ARM 寄存器探测未成功：{}", e));
+            }
+        }
+
         self.log(
             LogLevel::Warn,
-            "未能自动识别芯片型号（部分国产芯片需手动选择型号或先导入对应 .pack）",
+            format!(
+                "未能自动识别具体型号（{}），请在下方手动选择芯片或导入对应 .pack",
+                last_auto_err
+            ),
         );
+    }
+
+    fn detect_stm32_via_arm_mem(
+        &self,
+        probe_sel: &probe_rs::probe::DebugProbeSelector,
+        protocol: ProtocolChoice,
+        speed_khz: u32,
+    ) -> Result<Option<(String, String)>> {
+        let lister = Lister::new();
+        let mut probe = lister
+            .open(probe_sel.clone())
+            .context("无法打开调试探针")?;
+        let _ = probe.select_protocol(protocol.to_wire());
+        let _ = probe.set_speed(speed_khz);
+        probe
+            .attach_to_unspecified()
+            .context("SWD/JTAG 未能附着到目标芯片（请检查接线、供电或改用复位下连接）")?;
+
+        let mut iface = probe
+            .try_into_arm_debug_interface(DefaultArmSequence::create())
+            .map_err(|(_, e)| anyhow::anyhow!("{}", e))?;
+        iface.select_debug_port(DpAddress::Default)?;
+        let ap = FullyQualifiedApAddress::v1_with_default_dp(0);
+        let mut mem = iface.memory_interface(&ap)?;
+
+        let cpuid = mem.read_word_32(0xE000_ED00).unwrap_or(0);
+        let partno = (cpuid >> 4) & 0xFFF;
+        let core_name = match partno {
+            0xC20 => "Cortex-M0",
+            0xC60 => "Cortex-M0+",
+            0xC23 => "Cortex-M3",
+            0xC24 => "Cortex-M4",
+            0xC27 => "Cortex-M7",
+            0xD20 => "Cortex-M23",
+            0xD21 => "Cortex-M33",
+            _ => "ARM Core",
+        };
+        if cpuid != 0 {
+            self.log(
+                LogLevel::Info,
+                format!("  探测到内核 {}（CPUID 0x{:08X}）", core_name, cpuid),
+            );
+        }
+
+        // 按内核类型读取 STM32 DBGMCU_IDCODE（DEV_ID 在低 12 位）
+        let idcode_addrs: &[u64] = match partno {
+            0xC20 | 0xC60 => &[0x4001_5800],
+            0xC27 => &[0x5C00_1000, 0xE004_2000],
+            _ => &[0xE004_2000, 0x4001_5800],
+        };
+
+        for &id_addr in idcode_addrs {
+            let Ok(raw_id) = mem.read_word_32(id_addr) else {
+                continue;
+            };
+            let dev_id = raw_id & 0x0FFF;
+            if dev_id == 0 || dev_id == 0x0FFF {
+                continue;
+            }
+            if let Some((prefix, flash_size_addr)) = stm32_dev_id_info(dev_id) {
+                let flash_kb = mem
+                    .read_word_32(flash_size_addr)
+                    .map(|v| (v & 0xFFFF) as u32)
+                    .unwrap_or(0);
+                if let Some(matched) = pick_stm32_target(&self.registry, dev_id, prefix, flash_kb) {
+                    let detail = format!(
+                        "{}, DEV_ID 0x{:03X}, Flash {} KB",
+                        core_name, dev_id, flash_kb
+                    );
+                    return Ok(Some((matched, detail)));
+                }
+            }
+        }
+        Ok(None)
     }
 
     fn handle_test_connect(&self, params: &ConnectParams) {
@@ -917,6 +1019,77 @@ fn download_by_ext(
     Ok(())
 }
 
+fn stm32_dev_id_info(dev_id: u32) -> Option<(&'static str, u64)> {
+    match dev_id {
+        // STM32L4
+        0x435 => Some(("STM32L431", 0x1FFF_75E0)),
+        0x415 => Some(("STM32L476", 0x1FFF_75E0)),
+        0x461 => Some(("STM32L496", 0x1FFF_75E0)),
+        0x462 => Some(("STM32L451", 0x1FFF_75E0)),
+        0x464 => Some(("STM32L412", 0x1FFF_75E0)),
+        0x470 => Some(("STM32L4R5", 0x1FFF_75E0)),
+        // STM32F1
+        0x410 | 0x412 | 0x414 | 0x430 => Some(("STM32F103", 0x1FFF_F7E0)),
+        0x418 => Some(("STM32F107", 0x1FFF_F7E0)),
+        0x420 | 0x428 => Some(("STM32F100", 0x1FFF_F7E0)),
+        // STM32F4
+        0x413 => Some(("STM32F407", 0x1FFF_7A22)),
+        0x419 => Some(("STM32F429", 0x1FFF_7A22)),
+        0x423 | 0x433 => Some(("STM32F401", 0x1FFF_7A22)),
+        0x431 => Some(("STM32F411", 0x1FFF_7A22)),
+        0x421 => Some(("STM32F446", 0x1FFF_7A22)),
+        0x434 => Some(("STM32F469", 0x1FFF_7A22)),
+        // STM32G4
+        0x468 => Some(("STM32G431", 0x1FFF_75E0)),
+        0x469 => Some(("STM32G474", 0x1FFF_75E0)),
+        // STM32F0 / G0 / L0
+        0x440 | 0x444 | 0x445 | 0x448 | 0x442 => Some(("STM32F030", 0x1FFF_F7CC)),
+        0x460 => Some(("STM32G070", 0x1FFF_75E0)),
+        0x466 => Some(("STM32G030", 0x1FFF_75E0)),
+        0x467 => Some(("STM32G0B1", 0x1FFF_75E0)),
+        0x417 | 0x425 | 0x447 => Some(("STM32L051", 0x1FF8_007C)),
+        // STM32F7 / H7
+        0x449 => Some(("STM32F746", 0x1FF0_F442)),
+        0x451 => Some(("STM32F767", 0x1FF0_F442)),
+        0x450 => Some(("STM32H743", 0x1FF1_E880)),
+        _ => None,
+    }
+}
+
+fn stm32_flash_size_letter(flash_kb: u32) -> Option<char> {
+    match flash_kb {
+        16 => Some('4'),
+        32 => Some('6'),
+        64 => Some('8'),
+        128 => Some('B'),
+        192 => Some('Z'),
+        256 => Some('C'),
+        384 => Some('D'),
+        512 => Some('E'),
+        768 => Some('F'),
+        1024 => Some('G'),
+        1536 => Some('H'),
+        2048 => Some('I'),
+        _ => None,
+    }
+}
+
+fn pick_stm32_target(registry: &Registry, _dev_id: u32, prefix: &str, flash_kb: u32) -> Option<String> {
+    let size_ch = stm32_flash_size_letter(flash_kb);
+    // 优先匹配精确前缀 + 常见封装字母 + 容量字母（如 STM32L431CC / STM32F407VG / STM32F103C8）
+    if let Some(ch) = size_ch {
+        for pkg in ['C', 'R', 'V', 'Z', 'K', 'T', 'I'] {
+            let cand = format!("{}{}{}", prefix, pkg, ch);
+            if let Ok(target) = registry.get_target_by_name(&cand) {
+                return Some(target.name);
+            }
+        }
+    }
+    // 兜底：在注册表搜索该前缀的第一个匹配目标
+    let matches = registry.search_chips(prefix);
+    matches.into_iter().next()
+}
+
 pub fn build_retry_ladder(start_khz: u32, start_single_buf: bool) -> Vec<(u32, bool)> {
     let mut steps = vec![(start_khz, start_single_buf)];
     for &s in &[1000u32, 500, 200, 100] {
@@ -934,6 +1107,7 @@ pub fn build_retry_ladder(start_khz: u32, start_single_buf: bool) -> Vec<(u32, b
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::pack_import;
 
     #[test]
     fn test_retry_ladder() {
@@ -949,5 +1123,21 @@ mod tests {
             build_retry_ladder(100, false),
             vec![(100, false), (100, true)]
         );
+    }
+
+    #[test]
+    fn test_stm32_idcode_matching() {
+        let (reg, _) = pack_import::build_registry();
+        let (p1, _) = stm32_dev_id_info(0x435).unwrap();
+        assert_eq!(pick_stm32_target(&reg, 0x435, p1, 256).as_deref(), Some("STM32L431CC"));
+        assert_eq!(pick_stm32_target(&reg, 0x435, p1, 128).as_deref(), Some("STM32L431CB"));
+
+        let (p2, _) = stm32_dev_id_info(0x413).unwrap();
+        assert_eq!(pick_stm32_target(&reg, 0x413, p2, 1024).as_deref(), Some("STM32F407VG"));
+
+        // 也验证内嵌的 HC32F460 / HC32F4A0 / CH32F2 均已内置
+        assert!(reg.get_target_by_name("HC32F460JEUA").is_ok());
+        assert!(reg.get_target_by_name("HC32F4A0SGTB").is_ok());
+        assert!(reg.get_target_by_name("CH32F203C8").is_ok());
     }
 }

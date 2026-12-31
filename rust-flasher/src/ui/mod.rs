@@ -350,29 +350,19 @@ impl ProbeFlasherApp {
         Frame::new()
             .fill(Color32::WHITE)
             .stroke(Stroke::new(1.0, BORDER))
-            .corner_radius(CornerRadius::same(10))
-            .inner_margin(Margin::symmetric(14, 12))
+            .corner_radius(CornerRadius::same(8))
+            .inner_margin(Margin::symmetric(12, 8))
     }
 
     fn draw_header(&mut self, ui: &mut Ui) {
         Self::card_frame().show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
-                ui.vertical(|ui| {
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new("ProbeFlasher").size(18.0).strong());
-                        ui.label(
-                            RichText::new("Rust + probe-rs")
-                                .size(12.0)
-                                .color(PRIMARY)
-                                .strong(),
-                        );
-                    });
-                    ui.label(
-                        RichText::new("DAPLink / ST-Link / J-Link / WCH-Link 通用下载器 · 原生支持 Keil .pack")
-                            .size(12.0)
-                            .color(MUTED),
-                    );
-                });
+                ui.label(RichText::new("ProbeFlasher").size(16.0).strong());
+                ui.label(
+                    RichText::new("Rust + probe-rs · DAPLink / ST-Link / J-Link")
+                        .size(12.0)
+                        .color(MUTED),
+                );
 
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     for (tab, label) in [
@@ -384,11 +374,11 @@ impl ProbeFlasherApp {
                         let active = self.tab == tab;
                         let btn = egui::Button::new(
                             RichText::new(label)
-                                .size(13.0)
+                                .size(12.5)
                                 .color(if active { Color32::WHITE } else { Color32::from_rgb(30, 41, 59) }),
                         )
                         .fill(if active { PRIMARY } else { Color32::from_rgb(241, 245, 249) })
-                        .corner_radius(CornerRadius::same(7));
+                        .corner_radius(CornerRadius::same(6));
                         if ui.add(btn).clicked() {
                             self.tab = tab;
                         }
@@ -665,15 +655,15 @@ impl ProbeFlasherApp {
             });
         });
 
-        // 4. 操作栏与 5 阶段进度
+        // 4. 紧凑操作栏与进度条
         Self::card_frame().show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 let start_btn = egui::Button::new(
-                    RichText::new("▶ 开始下载").size(14.0).strong().color(Color32::WHITE),
+                    RichText::new("▶ 开始下载").size(13.0).strong().color(Color32::WHITE),
                 )
                 .fill(PRIMARY)
-                .min_size(egui::vec2(126.0, 34.0))
-                .corner_radius(CornerRadius::same(7));
+                .min_size(egui::vec2(106.0, 26.0))
+                .corner_radius(CornerRadius::same(6));
 
                 if ui.add_enabled(!locked, start_btn).clicked() {
                     if let Some(req) = self.build_flash_request() {
@@ -692,12 +682,12 @@ impl ProbeFlasherApp {
                 ui.separator();
 
                 ui.add_enabled_ui(!locked && !self.probes.is_empty(), |ui| {
-                    if ui.button("仅擦除").clicked() {
+                    if ui.button("擦除").clicked() {
                         if let Some(params) = self.build_connect_params() {
                             let _ = self.worker.tx.send(WorkerCmd::EraseChip(params));
                         }
                     }
-                    if ui.button("回读备份").clicked() {
+                    if ui.button("回读").clicked() {
                         if let (Some(params), Some(chip)) = (self.build_connect_params(), self.current_chip().cloned()) {
                             let default_name = format!(
                                 "backup_{}_{}.bin",
@@ -719,7 +709,7 @@ impl ProbeFlasherApp {
                             }
                         }
                     }
-                    if ui.button("复位运行").clicked() {
+                    if ui.button("复位").clicked() {
                         if let Some(params) = self.build_connect_params() {
                             let _ = self.worker.tx.send(WorkerCmd::ResetRun(params));
                         }
@@ -733,7 +723,12 @@ impl ProbeFlasherApp {
                             .color(PRIMARY)
                             .monospace(),
                     );
-                    ui.label(RichText::new(&self.stage_text).size(12.0));
+                    let stage_label = if self.stage_idx >= 5 {
+                        format!("✓ {}", self.stage_text)
+                    } else {
+                        self.stage_text.clone()
+                    };
+                    ui.label(RichText::new(stage_label).size(12.0));
                     if let Some(rate) = self.speed_kbs {
                         ui.label(
                             RichText::new(format!("{:.1} KB/s", rate))
@@ -745,41 +740,18 @@ impl ProbeFlasherApp {
                 });
             });
 
-            ui.add_space(6.0);
+            ui.add_space(4.0);
             ui.add(
                 egui::ProgressBar::new(self.progress_pct)
-                    .desired_height(8.0)
-                    .corner_radius(CornerRadius::same(4)),
+                    .desired_height(6.0)
+                    .corner_radius(CornerRadius::same(3)),
             );
-
-            ui.add_space(4.0);
-            let stages = ["1. 连接停机", "2. 擦除扇区", "3. 编程写入", "4. 回读校验", "5. 复位运行"];
-            ui.columns(5, |cols| {
-                for (i, label) in stages.iter().enumerate() {
-                    let (fg, stroke) = if self.stage_idx > i {
-                        (OK_COLOR, Stroke::new(1.0, OK_COLOR))
-                    } else if self.stage_idx == i && self.busy {
-                        (PRIMARY, Stroke::new(1.0, PRIMARY))
-                    } else {
-                        (MUTED, Stroke::new(1.0, BORDER))
-                    };
-                    Frame::new()
-                        .stroke(stroke)
-                        .corner_radius(CornerRadius::same(5))
-                        .inner_margin(Margin::symmetric(4, 3))
-                        .show(&mut cols[i], |ui| {
-                            ui.centered_and_justified(|ui| {
-                                ui.label(RichText::new(*label).size(12.0).color(fg));
-                            });
-                        });
-                }
-            });
         });
 
-        // 5. 执行日志
+        // 5. 执行日志（自适应占满窗口剩余全部高度）
         Self::card_frame().show(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.label(RichText::new("执行日志").size(14.0).strong());
+                ui.label(RichText::new("执行日志").size(13.5).strong());
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.button("保存日志").clicked() {
                         let name = format!("probeflasher_{}.log", Local::now().format("%Y%m%d_%H%M%S"));
@@ -801,16 +773,19 @@ impl ProbeFlasherApp {
                 });
             });
 
-            ui.add_space(4.0);
+            ui.add_space(3.0);
+            let log_h = (ui.available_height() - 18.0).max(240.0);
             Frame::new()
                 .fill(Color32::from_rgb(248, 250, 252))
                 .stroke(Stroke::new(1.0, BORDER))
                 .corner_radius(CornerRadius::same(6))
                 .inner_margin(Margin::same(8))
                 .show(ui, |ui| {
+                    ui.set_min_width(ui.available_width());
                     ScrollArea::vertical()
                         .id_salt("main_log_scroll")
-                        .max_height(190.0)
+                        .min_scrolled_height(log_h)
+                        .max_height(log_h)
                         .stick_to_bottom(true)
                         .show(ui, |ui| {
                             for entry in &self.logs {
@@ -1139,19 +1114,23 @@ impl eframe::App for ProbeFlasherApp {
             .frame(
                 Frame::new()
                     .fill(Color32::from_rgb(244, 246, 250))
-                    .inner_margin(Margin::same(14)),
+                    .inner_margin(Margin::same(10)),
             )
             .show(ui, |ui| {
-                ScrollArea::vertical().show(ui, |ui| {
-                    self.draw_header(ui);
-                    ui.add_space(10.0);
-                    match self.tab {
-                        AppTab::Flash => self.draw_flash_tab(ui),
-                        AppTab::Packs => self.draw_packs_tab(ui),
-                        AppTab::Rtt => self.draw_rtt_tab(ui),
-                        AppTab::Batch => self.draw_batch_tab(ui),
+                self.draw_header(ui);
+                ui.add_space(6.0);
+                match self.tab {
+                    AppTab::Flash => self.draw_flash_tab(ui),
+                    AppTab::Packs => {
+                        ScrollArea::vertical().show(ui, |ui| self.draw_packs_tab(ui));
                     }
-                });
+                    AppTab::Rtt => {
+                        ScrollArea::vertical().show(ui, |ui| self.draw_rtt_tab(ui));
+                    }
+                    AppTab::Batch => {
+                        ScrollArea::vertical().show(ui, |ui| self.draw_batch_tab(ui));
+                    }
+                }
             });
     }
 }

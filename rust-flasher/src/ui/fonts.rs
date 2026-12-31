@@ -69,8 +69,8 @@ pub fn configure_fonts_and_style(ctx: &egui::Context) {
     visuals.selection.stroke = Stroke::new(1.0, Color32::WHITE);
 
     style.visuals = visuals;
-    style.spacing.item_spacing = egui::vec2(8.0, 8.0);
-    style.spacing.button_padding = egui::vec2(12.0, 6.0);
+    style.spacing.item_spacing = egui::vec2(6.0, 5.0);
+    style.spacing.button_padding = egui::vec2(10.0, 4.0);
     ctx.set_style_of(egui::Theme::Light, style);
     ctx.set_theme(egui::Theme::Light);
 }

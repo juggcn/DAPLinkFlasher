@@ -1,0 +1,344 @@
+name: CH32F2 Series
+generated_from_pack: true
+pack_file_release: 1.0.3
+variants:
+- name: CH32F203C6
+  cores:
+  - name: main
+    type: armv7m
+    core_access_options: !Arm
+      ap: !v1 0
+  memory_map:
+  - !Nvm
+    name: IROM1
+    range:
+      start: 0x8000000
+      end: 0x8008000
+    cores:
+    - main
+    access:
+      write: false
+      boot: true
+  - !Ram
+    name: IRAM1
+    range:
+      start: 0x20000000
+      end: 0x20002800
+    cores:
+    - main
+  flash_algorithms:
+  - ch32f2xx
+  - ch32f2xx_opt
+- name: CH32F203C8
+  cores:
+  - name: main
+    type: armv7m
+    core_access_options: !Arm
+      ap: !v1 0
+  memory_map:
+  - !Nvm
+    name: IROM1
+    range:
+      start: 0x8000000
+      end: 0x8010000
+    cores:
+    - main
+    access:
+      write: false
+      boot: true
+  - !Ram
+    name: IRAM1
+    range:
+      start: 0x20000000
+      end: 0x20005000
+    cores:
+    - main
+  flash_algorithms:
+  - ch32f2xx
+  - ch32f2xx_opt
+- name: CH32F203CB
+  cores:
+  - name: main
+    type: armv7m
+    core_access_options: !Arm
+      ap: !v1 0
+  memory_map:
+  - !Nvm
+    name: IROM1
+    range:
+      start: 0x8000000
+      end: 0x8020000
+    cores:
+    - main
+    access:
+      write: false
+      boot: true
+  - !Ram
+    name: IRAM1
+    range:
+      start: 0x20000000
+      end: 0x20008000
+    cores:
+    - main
+  flash_algorithms:
+  - ch32f2xx
+  - ch32f2xx_opt
+- name: CH32F203K8
+  cores:
+  - name: main
+    type: armv7m
+    core_access_options: !Arm
+      ap: !v1 0
+  memory_map:
+  - !Nvm
+    name: IROM1
+    range:
+      start: 0x8000000
+      end: 0x8010000
+    cores:
+    - main
+    access:
+      write: false
+      boot: true
+  - !Ram
+    name: IRAM1
+    range:
+      start: 0x20000000
+      end: 0x20005000
+    cores:
+    - main
+  flash_algorithms:
+  - ch32f2xx
+  - ch32f2xx_opt
+- name: CH32F203RB
+  cores:
+  - name: main
+    type: armv7m
+    core_access_options: !Arm
+      ap: !v1 0
+  memory_map:
+  - !Nvm
+    name: IROM1
+    range:
+      start: 0x8000000
+      end: 0x8020000
+    cores:
+    - main
+    access:
+      write: false
+      boot: true
+  - !Ram
+    name: IRAM1
+    range:
+      start: 0x20000000
+      end: 0x20008000
+    cores:
+    - main
+  flash_algorithms:
+  - ch32f2xx
+  - ch32f2xx_opt
+- name: CH32F203RC
+  cores:
+  - name: main
+    type: armv7m
+    core_access_options: !Arm
+      ap: !v1 0
+  memory_map:
+  - !Nvm
+    name: IROM1
+    range:
+      start: 0x8000000
+      end: 0x8040000
+    cores:
+    - main
+    access:
+      write: false
+      boot: true
+  - !Ram
+    name: IRAM1
+    range:
+      start: 0x20000000
+      end: 0x20010000
+    cores:
+    - main
+  flash_algorithms:
+  - ch32f2xx
+  - ch32f2xx_opt
+- name: CH32F203VC
+  cores:
+  - name: main
+    type: armv7m
+    core_access_options: !Arm
+      ap: !v1 0
+  memory_map:
+  - !Nvm
+    name: IROM1
+    range:
+      start: 0x8000000
+      end: 0x8040000
+    cores:
+    - main
+    access:
+      write: false
+      boot: true
+  - !Ram
+    name: IRAM1
+    range:
+      start: 0x20000000
+      end: 0x20010000
+    cores:
+    - main
+  flash_algorithms:
+  - ch32f2xx
+  - ch32f2xx_opt
+- name: CH32F205RB
+  cores:
+  - name: main
+    type: armv7m
+    core_access_options: !Arm
+      ap: !v1 0
+  memory_map:
+  - !Nvm
+    name: IROM1
+    range:
+      start: 0x8000000
+      end: 0x8020000
+    cores:
+    - main
+    access:
+      write: false
+      boot: true
+  - !Ram
+    name: IRAM1
+    range:
+      start: 0x20000000
+      end: 0x20008000
+    cores:
+    - main
+  flash_algorithms:
+  - ch32f2xx
+  - ch32f2xx_opt
+- name: CH32F207VC
+  cores:
+  - name: main
+    type: armv7m
+    core_access_options: !Arm
+      ap: !v1 0
+  memory_map:
+  - !Nvm
+    name: IROM1
+    range:
+      start: 0x8000000
+      end: 0x8040000
+    cores:
+    - main
+    access:
+      write: false
+      boot: true
+  - !Ram
+    name: IRAM1
+    range:
+      start: 0x20000000
+      end: 0x20010000
+    cores:
+    - main
+  flash_algorithms:
+  - ch32f2xx
+  - ch32f2xx_opt
+- name: CH32F208RB
+  cores:
+  - name: main
+    type: armv7m
+    core_access_options: !Arm
+      ap: !v1 0
+  memory_map:
+  - !Nvm
+    name: IROM1
+    range:
+      start: 0x8000000
+      end: 0x8028000
+    cores:
+    - main
+    access:
+      write: false
+      boot: true
+  - !Ram
+    name: IRAM1
+    range:
+      start: 0x20000000
+      end: 0x20008000
+    cores:
+    - main
+  flash_algorithms:
+  - ch32f2xx
+  - ch32f2xx_opt
+- name: CH32F208WB
+  cores:
+  - name: main
+    type: armv7m
+    core_access_options: !Arm
+      ap: !v1 0
+  memory_map:
+  - !Nvm
+    name: IROM1
+    range:
+      start: 0x8000000
+      end: 0x8028000
+    cores:
+    - main
+    access:
+      write: false
+      boot: true
+  - !Ram
+    name: IRAM1
+    range:
+      start: 0x20000000
+      end: 0x20008000
+    cores:
+    - main
+  flash_algorithms:
+  - ch32f2xx
+  - ch32f2xx_opt
+flash_algorithms:
+- name: ch32f2xx
+  description: CH32F2xx Flash
+  default: true
+  instructions: ELUDRtgMwARVTExEIGAAIFRMIGBUSGBgVEhgYFJIYGJSSGBiIEbAaQDwBABAuUXyVVBPTCBgBiBgYED2/3CgYAAgEL0BRkdIAGlA8IAARUoQYQAgcEdDSABpQPAEAEFJCGEIRgBpQPBAAAhhA+BK9qogP0kIYDtIwGgA8AEAACj10ThIAGkg8AQANkkIYQAgcEcBRjNIAGlA8AIAMUoQYRBGQWEAaUDwQAAQYQPgSvaqIC9KEGArSMBoAPABAAAo9dEoSABpIPACACZKEGEAIHBHcLUDRgAlQCQj8P8DAfH/AMDzByUfSABpQPSAMB1OMGEAv0AkDOAQaBhgGx0SHWAexLIAvxdIwGgA8AIAACj50QAs8NETSABpQPQAEBFOMGEAvw9IwGgA8AEAACj50WgewLIFAN3RCkgAaSD0gDAITjBhMEbAaADwEAAwsTBGwGhA8BAA8GABIHC9ACD85wQAAAAAIAJAIwFnRauJ780AMABAAAAAAAAAAAA=
+  pc_init: 0x1
+  pc_uninit: 0x45
+  pc_program_page: 0xd3
+  pc_erase_sector: 0x93
+  pc_erase_all: 0x57
+  data_section_offset: 0x174
+  flash_properties:
+    address_range:
+      start: 0x8000000
+      end: 0x8078000
+    page_size: 0x1000
+    erased_byte_value: 0xff
+    program_page_timeout: 5000
+    erase_sector_timeout: 10000
+    sectors:
+    - size: 0x1000
+      address: 0x0
+- name: ch32f2xx_opt
+  description: CH32F2xx Flash Options
+  instructions: ELUDRgAgYEwgYGBIYGBgSGBgXkigYF5IoGAgRsBpAPAEAEC5RfJVUFpMIGAGIGBgQPb/cKBgACAQvQFGUkgAaSD0AHBQShBhEEYAaUDwgAAQYQAgcEdMSABpQPAgAEpJCGEIRgBpQPBAAAhhA+BK9qogSEkIYERIwGgA8AEAACj10UFIAGkg8CAAP0kIYQhGAGlA8BAACGFF9qUgPkkIgAPgSvaqIDtJCGA3SMBoAPABAAAo9dE0SABpIPAQADJJCGEIRsBoAPAQADCxCEbAaEDwEADIYAEgcEcAIPznAUYpSABpQPAgACdKEGEQRgBpQPBAABBhA+BK9qogJUoQYCFIwGgA8AEAACj10R5IAGkg8CAAHEoQYQAgcEcDRgEgcEcQtQNGyBwg8AMBJ+AWSABpQPAQABRMIGEQiBiAA+BK9qogE0wgYA9IwGgA8AEAACj10QxIAGkg8BAACkwgYSBGwGgA8BAAMLEgRsBoQPAQAOBgASAQvZsckhyJHgAp1dEAIPfnAAAAIAJAIwFnRauJ780AMABAAPj/HwAAAAAAAAAA
+  pc_init: 0x1
+  pc_uninit: 0x3b
+  pc_program_page: 0x123
+  pc_erase_sector: 0xdf
+  pc_erase_all: 0x57
+  pc_blank_check: 0x11d
+  data_section_offset: 0x19c
+  flash_properties:
+    address_range:
+      start: 0x1ffff800
+      end: 0x1ffff810
+    page_size: 0x10
+    erased_byte_value: 0xff
+    program_page_timeout: 3000
+    erase_sector_timeout: 3000
+    sectors:
+    - size: 0x10
+      address: 0x0

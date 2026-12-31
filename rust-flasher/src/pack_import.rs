@@ -213,9 +213,18 @@ pub fn remove_user_pack(key: &str) -> Result<usize> {
     Ok(removed_chips)
 }
 
-/// 构建完整 probe-rs Registry：内置 3,000+ 目标 + 用户导入的扩展 YAML 目标。
+const EXTRA_BUILTIN_YAMLS: &[&str] = &[
+    include_str!("../builtin_targets/HC32F460.yaml"),
+    include_str!("../builtin_targets/HC32F4A0.yaml"),
+    include_str!("../builtin_targets/CH32F2.yaml"),
+];
+
+/// 构建完整 probe-rs Registry：内置 3,000+ 目标 + 内嵌国产包（HC32/CH32F2）+ 用户导入的扩展 YAML 目标。
 pub fn build_registry() -> (Registry, Vec<UserPackRecord>) {
     let mut reg = Registry::from_builtin_families();
+    for yaml in EXTRA_BUILTIN_YAMLS {
+        let _ = reg.add_target_family_from_yaml(yaml);
+    }
     let manifest = load_manifest();
     let yaml_dir = paths::user_yaml_dir();
     for rec in &manifest {
