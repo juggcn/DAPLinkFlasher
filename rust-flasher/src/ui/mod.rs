@@ -748,8 +748,9 @@ impl ProbeFlasherApp {
             );
         });
 
-        // 5. 执行日志（自适应占满窗口剩余全部高度）
+        // 5. 执行日志（自适应占满窗口剩余全部高度，支持选中复制，滚动条贴齐右边缘）
         Self::card_frame().show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
             ui.horizontal(|ui| {
                 ui.label(RichText::new("执行日志").size(13.5).strong());
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -773,8 +774,9 @@ impl ProbeFlasherApp {
                 });
             });
 
-            ui.add_space(3.0);
-            let log_h = (ui.available_height() - 18.0).max(240.0);
+            ui.add_space(4.0);
+            // 扣除内外边框与内边距，避免底部边框被状态栏裁切
+            let log_h = (ui.available_height() - 16.0).max(120.0);
             Frame::new()
                 .fill(Color32::from_rgb(248, 250, 252))
                 .stroke(Stroke::new(1.0, BORDER))
@@ -782,6 +784,7 @@ impl ProbeFlasherApp {
                 .inner_margin(Margin::symmetric(8, 6))
                 .show(ui, |ui| {
                     ui.set_min_width(ui.available_width());
+                    ui.set_min_height(log_h);
                     ScrollArea::vertical()
                         .id_salt("main_log_scroll")
                         .auto_shrink([false, false])
@@ -790,17 +793,34 @@ impl ProbeFlasherApp {
                         .stick_to_bottom(true)
                         .show(ui, |ui| {
                             ui.set_width(ui.available_width());
+                            ui.spacing_mut().item_spacing.y = 3.0;
                             for entry in &self.logs {
-                                ui.horizontal_wrapped(|ui| {
-                                    ui.label(RichText::new(&entry.time).size(12.0).color(MUTED).monospace());
-                                    let col = match entry.level {
-                                        LogLevel::Info => Color32::from_rgb(30, 41, 59),
-                                        LogLevel::Ok => OK_COLOR,
-                                        LogLevel::Warn => WARN_COLOR,
-                                        LogLevel::Error => ERR_COLOR,
-                                    };
-                                    ui.label(RichText::new(&entry.text).size(12.0).color(col).monospace());
-                                });
+                                let col = match entry.level {
+                                    LogLevel::Info => Color32::from_rgb(30, 41, 59),
+                                    LogLevel::Ok => OK_COLOR,
+                                    LogLevel::Warn => WARN_COLOR,
+                                    LogLevel::Error => ERR_COLOR,
+                                };
+                                let mut job = egui::text::LayoutJob::default();
+                                job.append(
+                                    &format!("{}  ", entry.time),
+                                    0.0,
+                                    egui::TextFormat {
+                                        font_id: egui::FontId::monospace(12.0),
+                                        color: MUTED,
+                                        ..Default::default()
+                                    },
+                                );
+                                job.append(
+                                    &entry.text,
+                                    0.0,
+                                    egui::TextFormat {
+                                        font_id: egui::FontId::monospace(12.0),
+                                        color: col,
+                                        ..Default::default()
+                                    },
+                                );
+                                ui.add(egui::Label::new(job).wrap().selectable(true));
                             }
                         });
                 });
