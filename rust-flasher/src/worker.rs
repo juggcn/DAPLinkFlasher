@@ -881,6 +881,24 @@ impl WorkerState {
         let mut total_secs = 0.0f32;
         let mut waiting_detach = false;
 
+        let fw_name = req
+            .firmware_path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("firmware");
+        self.log(
+            LogLevel::Info,
+            format!(
+                "[产线] 启动连续烧录：芯片 {}，固件 {}（{} kHz），等待目标板接入…",
+                req.chip_name, fw_name, req.speed_khz
+            ),
+        );
+        self.emit(WorkerEvent::Progress {
+            pct: 0.0,
+            stage_idx: 0,
+            stage_text: "等待目标板接入".into(),
+            speed_kbs: None,
+        });
         self.emit(WorkerEvent::BatchStatus {
             banner: "等待目标板接入（压下烧录针自动开始）…".into(),
             level: LogLevel::Info,
@@ -911,6 +929,13 @@ impl WorkerState {
             if waiting_detach {
                 if !target_present {
                     waiting_detach = false;
+                    self.log(LogLevel::Info, "[产线] 目标板已移开，等待下一块目标板接入…");
+                    self.emit(WorkerEvent::Progress {
+                        pct: 0.0,
+                        stage_idx: 0,
+                        stage_text: "等待下一块板".into(),
+                        speed_kbs: None,
+                    });
                     self.emit(WorkerEvent::BatchStatus {
                         banner: "已检测到板卡移开 · 等待下一块目标板接入…".into(),
                         level: LogLevel::Info,
@@ -928,8 +953,19 @@ impl WorkerState {
                 continue;
             }
 
+            let seq = pass + fail + 1;
+            self.log(
+                LogLevel::Info,
+                format!("[产线] 检测到第 #{} 块目标板接入，开始自动擦写与校验…", seq),
+            );
+            self.emit(WorkerEvent::Progress {
+                pct: 0.02,
+                stage_idx: 0,
+                stage_text: format!("第 #{} 块：连接中", seq),
+                speed_kbs: None,
+            });
             self.emit(WorkerEvent::BatchStatus {
-                banner: "检测到目标板 · 正在自动擦写与校验…".into(),
+                banner: format!("检测到第 #{} 块目标板 · 正在自动擦写与校验…", seq),
                 level: LogLevel::Warn,
                 pass,
                 fail,
@@ -937,12 +973,23 @@ impl WorkerState {
             });
 
             match self.execute_flash_once(req, req.speed_khz, req.safe_single_buffer) {
-                Ok((elapsed, _)) => {
+                Ok((elapsed, bytes)) => {
                     pass += 1;
                     total_secs += elapsed as f32;
                     let avg = total_secs / pass as f32;
+                    let rate = if elapsed > 0.05 && bytes > 0 {
+                        Some((bytes as f64 / 1024.0) / elapsed)
+                    } else {
+                        None
+                    };
                     let banner = format!("PASS #{} — 烧录校验通过（{:.2} s），请换下一块板", pass, elapsed);
                     self.log(LogLevel::Ok, format!("[产线] {}", banner));
+                    self.emit(WorkerEvent::Progress {
+                        pct: 1.0,
+                        stage_idx: 5,
+                        stage_text: format!("PASS #{} · 待换板", pass),
+                        speed_kbs: rate,
+                    });
                     self.emit(WorkerEvent::BatchStatus {
                         banner,
                         level: LogLevel::Ok,
@@ -955,6 +1002,12 @@ impl WorkerState {
                     fail += 1;
                     let banner = format!("FAIL #{} — {}（请检查接触后重新压下）", fail, e);
                     self.log(LogLevel::Error, format!("[产线] {}", banner));
+                    self.emit(WorkerEvent::Progress {
+                        pct: 0.0,
+                        stage_idx: 0,
+                        stage_text: format!("FAIL #{} · 烧录失败", fail),
+                        speed_kbs: None,
+                    });
                     self.emit(WorkerEvent::BatchStatus {
                         banner,
                         level: LogLevel::Error,
@@ -968,6 +1021,24 @@ impl WorkerState {
             thread::sleep(Duration::from_millis(400));
         }
 
+        let avg = if pass > 0 { total_secs / pass as f32 } else { 0.0 };
+        self.log(
+            LogLevel::Warn,
+            format!("[产线] 已停止连续烧录（本次 PASS {} / FAIL {}）", pass, fail),
+        );
+        self.emit(WorkerEvent::Progress {
+            pct: 0.0,
+            stage_idx: 0,
+            stage_text: "已停止".into(),
+            speed_kbs: None,
+        });
+        self.emit(WorkerEvent::BatchStatus {
+            banner: format!("已停止连续烧录（PASS {} / FAIL {}）", pass, fail),
+            level: LogLevel::Info,
+            pass,
+            fail,
+            avg_secs: avg,
+        });
         self.emit(WorkerEvent::BatchActive(false));
     }
 
@@ -979,9 +1050,14 @@ impl WorkerState {
         let _ = probe.select_protocol(conn.protocol.to_wire());
         let _ = probe.set_speed(conn.speed_khz.min(1000));
         let selector = TargetSelector::Unspecified(conn.chip_name.clone());
-        probe
-            .attach_with_registry(selector, Permissions::default(), &self.registry)
-            .is_ok()
+        match conn.connect_mode {
+            ConnectMode::UnderReset => probe
+                .attach_under_reset_with_registry(selector, Permissions::default(), &self.registry)
+                .is_ok(),
+            _ => probe
+                .attach_with_registry(selector, Permissions::default(), &self.registry)
+                .is_ok(),
+        }
     }
 }
 

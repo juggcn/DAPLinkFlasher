@@ -749,10 +749,14 @@ impl ProbeFlasherApp {
         });
 
         // 5. 执行日志（自适应占满窗口剩余全部高度，支持选中复制，滚动条贴齐右边缘）
+        self.draw_log_card(ui, "执行日志", "main_log_scroll");
+    }
+
+    fn draw_log_card(&mut self, ui: &mut Ui, title: &str, scroll_id: &str) {
         Self::card_frame().show(ui, |ui| {
             ui.set_min_width(ui.available_width());
             ui.horizontal(|ui| {
-                ui.label(RichText::new("执行日志").size(13.5).strong());
+                ui.label(RichText::new(title).size(13.5).strong());
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.button("保存日志").clicked() {
                         let name = format!("probeflasher_{}.log", Local::now().format("%Y%m%d_%H%M%S"));
@@ -786,7 +790,7 @@ impl ProbeFlasherApp {
                     ui.set_min_width(ui.available_width());
                     ui.set_min_height(log_h);
                     ScrollArea::vertical()
-                        .id_salt("main_log_scroll")
+                        .id_salt(scroll_id)
                         .auto_shrink([false, false])
                         .min_scrolled_height(log_h)
                         .max_height(log_h)
@@ -1001,20 +1005,22 @@ impl ProbeFlasherApp {
     }
 
     fn draw_batch_tab(&mut self, ui: &mut Ui) {
+        // 1. 顶部控制、统计与实时进度卡片
         Self::card_frame().show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
             ui.horizontal_wrapped(|ui| {
-                ui.vertical(|ui| {
-                    ui.label(RichText::new("产线连续自动烧录").size(15.0).strong());
-                    ui.label(
-                        RichText::new("开启后自动检测目标板接入：压下烧录针 → 自动烧录校验 → PASS 提示 → 移开换下一块板，全程免点鼠标。")
-                            .size(12.0)
-                            .color(MUTED),
-                    );
-                });
+                ui.label(RichText::new("产线连续自动烧录").size(14.5).strong());
+                let (state_dot, state_col) = if self.batch_active {
+                    (format!("● 运行中 · {}", self.stage_text), OK_COLOR)
+                } else {
+                    ("● 未启动".into(), MUTED)
+                };
+                ui.label(RichText::new(state_dot).size(12.0).color(state_col).strong());
+
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if self.batch_active {
                         if ui
-                            .button(RichText::new("停止连续烧录").color(ERR_COLOR).strong())
+                            .button(RichText::new("■ 停止连续烧录").color(ERR_COLOR).strong())
                             .clicked()
                         {
                             self.worker.cancel_flag.store(true, Ordering::SeqCst);
@@ -1027,6 +1033,9 @@ impl ProbeFlasherApp {
                         .fill(PRIMARY);
                         if ui.add_enabled(!self.busy && !self.rtt_active, btn).clicked() {
                             if let Some(req) = self.build_flash_request() {
+                                self.progress_pct = 0.0;
+                                self.stage_idx = 0;
+                                self.speed_kbs = None;
                                 let _ = self.worker.tx.send(WorkerCmd::StartBatch(req));
                             }
                         }
@@ -1039,7 +1048,7 @@ impl ProbeFlasherApp {
                 });
             });
 
-            ui.add_space(12.0);
+            ui.add_space(6.0);
             ui.columns(3, |cols| {
                 for (i, (title, val, color)) in [
                     ("成功计数 (PASS)", format!("{}", self.batch_pass), OK_COLOR),
@@ -1060,19 +1069,18 @@ impl ProbeFlasherApp {
                     Frame::new()
                         .fill(Color32::from_rgb(248, 250, 252))
                         .stroke(Stroke::new(1.0, BORDER))
-                        .corner_radius(CornerRadius::same(10))
-                        .inner_margin(Margin::same(14))
+                        .corner_radius(CornerRadius::same(8))
+                        .inner_margin(Margin::symmetric(10, 8))
                         .show(&mut cols[i], |ui| {
                             ui.vertical_centered(|ui| {
                                 ui.label(RichText::new(title).size(12.0).color(MUTED));
-                                ui.add_space(4.0);
-                                ui.label(RichText::new(val).size(26.0).strong().color(color).monospace());
+                                ui.label(RichText::new(val).size(22.0).strong().color(color).monospace());
                             });
                         });
                 }
             });
 
-            ui.add_space(14.0);
+            ui.add_space(8.0);
             let banner_color = match self.batch_level {
                 LogLevel::Ok => OK_COLOR,
                 LogLevel::Warn => WARN_COLOR,
@@ -1082,28 +1090,59 @@ impl ProbeFlasherApp {
             Frame::new()
                 .fill(Color32::from_rgb(248, 250, 252))
                 .stroke(Stroke::new(1.5, banner_color))
-                .corner_radius(CornerRadius::same(10))
-                .inner_margin(Margin::same(22))
+                .corner_radius(CornerRadius::same(8))
+                .inner_margin(Margin::symmetric(14, 10))
                 .show(ui, |ui| {
-                    ui.vertical_centered(|ui| {
-                        ui.label(RichText::new(&self.batch_banner).size(18.0).strong().color(banner_color));
-                        ui.add_space(6.0);
-                        ui.label(
-                            RichText::new(format!(
-                                "目标芯片：{}  ·  固件：{}",
-                                self.selected_part,
-                                if self.firmware_path.is_empty() {
-                                    "（未选择）"
-                                } else {
-                                    self.firmware_path.as_str()
-                                }
-                            ))
-                            .size(12.0)
-                            .color(MUTED),
-                        );
+                    ui.set_min_width(ui.available_width());
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(RichText::new(&self.batch_banner).size(15.0).strong().color(banner_color));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.label(
+                                RichText::new(format!("{}%", (self.progress_pct * 100.0).round() as u32))
+                                    .strong()
+                                    .color(PRIMARY)
+                                    .monospace(),
+                            );
+                            ui.label(RichText::new(&self.stage_text).size(12.0));
+                            if let Some(rate) = self.speed_kbs {
+                                ui.label(
+                                    RichText::new(format!("{:.1} KB/s", rate))
+                                        .size(12.0)
+                                        .color(MUTED)
+                                        .monospace(),
+                                );
+                            }
+                        });
                     });
+                    ui.add_space(5.0);
+                    ui.add(
+                        egui::ProgressBar::new(self.progress_pct)
+                            .desired_height(7.0)
+                            .corner_radius(CornerRadius::same(4)),
+                    );
+                    ui.add_space(4.0);
+                    ui.label(
+                        RichText::new(format!(
+                            "目标芯片：{}  ·  探针：{}  ·  固件：{}",
+                            self.selected_part,
+                            self.current_probe()
+                                .map(|p| p.display.as_str())
+                                .unwrap_or("（未连接）"),
+                            if self.firmware_path.is_empty() {
+                                "（未选择）"
+                            } else {
+                                self.firmware_path.as_str()
+                            }
+                        ))
+                        .size(12.0)
+                        .color(MUTED),
+                    );
                 });
         });
+
+        ui.add_space(6.0);
+        // 2. 连续烧录实时日志（自适应占满剩余全部高度）
+        self.draw_log_card(ui, "连续烧录日志", "batch_log_scroll");
     }
 }
 
@@ -1152,9 +1191,7 @@ impl eframe::App for ProbeFlasherApp {
                     AppTab::Rtt => {
                         ScrollArea::vertical().show(ui, |ui| self.draw_rtt_tab(ui));
                     }
-                    AppTab::Batch => {
-                        ScrollArea::vertical().show(ui, |ui| self.draw_batch_tab(ui));
-                    }
+                    AppTab::Batch => self.draw_batch_tab(ui),
                 }
             });
     }
