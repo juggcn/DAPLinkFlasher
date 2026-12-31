@@ -779,15 +779,17 @@ impl ProbeFlasherApp {
                 .fill(Color32::from_rgb(248, 250, 252))
                 .stroke(Stroke::new(1.0, BORDER))
                 .corner_radius(CornerRadius::same(6))
-                .inner_margin(Margin::same(8))
+                .inner_margin(Margin::symmetric(8, 6))
                 .show(ui, |ui| {
                     ui.set_min_width(ui.available_width());
                     ScrollArea::vertical()
                         .id_salt("main_log_scroll")
+                        .auto_shrink([false, false])
                         .min_scrolled_height(log_h)
                         .max_height(log_h)
                         .stick_to_bottom(true)
                         .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
                             for entry in &self.logs {
                                 ui.horizontal_wrapped(|ui| {
                                     ui.label(RichText::new(&entry.time).size(12.0).color(MUTED).monospace());
@@ -948,12 +950,15 @@ impl ProbeFlasherApp {
                 .corner_radius(CornerRadius::same(8))
                 .inner_margin(Margin::same(10))
                 .show(ui, |ui| {
+                    ui.set_min_width(ui.available_width());
                     ScrollArea::vertical()
                         .id_salt("rtt_scroll")
+                        .auto_shrink([false, false])
                         .min_scrolled_height(380.0)
                         .max_height(460.0)
                         .stick_to_bottom(self.rtt_auto_scroll)
                         .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
                             if self.rtt_lines.is_empty() {
                                 ui.label(
                                     RichText::new("[等待启动] 请在「烧录下载」页选好探针和芯片，再点右上角「开始监听 RTT」。")
